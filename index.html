@@ -7230,10 +7230,12 @@
       document.getElementById('masterActiveTitle').innerText = activeMasterCategory;
       document.getElementById('masterActiveCount').innerText = `${filtered.length} item`;
 
+      const mappedMaster = filtered.map((m, idx) => ({ m, idx }));
+      const pageMaster = applyHrisTablePagination('master', mappedMaster, { tbodyId: 'tableMasterBody', filterKey: `${activeMasterCategory}|${q}|${mappedMaster.length}`, rerender: renderMasterView });
       if (!filtered.length) {
         tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada item untuk kategori ini. Klik "Tambah Item Master" untuk menambahkan.</td></tr>`;
       } else {
-        tbody.innerHTML = filtered.map((m, idx) => {
+        tbody.innerHTML = pageMaster.map(({ m, idx }) => {
           const isAktif = (m.Status_Aktif || 'Aktif') === 'Aktif';
           return `
             <tr class="hover:bg-slate-50 transition">
@@ -8243,7 +8245,7 @@
       let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
       if (!bar && opts.tbodyId) {
         const tb = document.getElementById(opts.tbodyId);
-        const wrap = tb ? (tb.closest('.overflow-x-auto') || tb.closest('table')) : null;
+        const wrap = tb ? (tb.closest('.overflow-x-auto, .overflow-auto') || tb.closest('table')) : null;
         if (wrap) {
           bar = document.createElement('div');
           bar.id = 'pgBar_' + key;
@@ -17213,8 +17215,9 @@
       const yearFilter = document.getElementById('filterBebanTahun')?.value || 'ALL';
       const scopedBeban = typeof getScopedRecords === 'function' ? getScopedRecords(appData.bebanMengajar) : (appData.bebanMengajar || []);
       const list = scopedBeban.filter(b => yearFilter === 'ALL' || !b.Tahun_Ajaran || b.Tahun_Ajaran === yearFilter);
+      const pageBeban = applyHrisTablePagination('beban', list, { tbodyId: 'tableBebanBody', filterKey: `${yearFilter}|${list.length}`, rerender: renderTableBeban });
 
-      tbody.innerHTML = list.length ? list.map(b => {
+      tbody.innerHTML = pageBeban.length ? pageBeban.map(b => {
         const acuan = getJpAcuanForJabatan(b.Jabatan_Tugas || b.Tugas_Tambahan) || getJpAcuanForJabatan('Guru');
         const targetReq = acuan ? acuan.targetTotal : 24;
         const isMemenuhi = (Number(b.Total_JP) || 0) >= targetReq;
@@ -21448,12 +21451,13 @@
         .map(calculateSalaryForPegawai)
         .filter(c => !c.isPengurusNonGaji && !c.isNonPayrollExcluded && (filterLevel === 'ALL' || c.jab.levelGroup === filterLevel));
 
+      const pageProj = applyHrisTablePagination('proyeksiGaji', list, { tbodyId: 'tableProyeksiGajiBody', filterKey: `${filterLevel}|${list.length}`, rerender: renderProyeksiGajiAll });
       if (!list.length) {
         tbody.innerHTML = '<tr><td colspan="9" class="py-8 text-center text-slate-400">Tidak ada pegawai aktif pada filter ini.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = list.map(c => `
+      tbody.innerHTML = pageProj.map(c => `
         <tr class="hover:bg-slate-50 transition">
           <td class="py-3 px-4">
             <div class="font-bold text-slate-800">${c.peg.Nama_Lengkap}</div>
@@ -22099,13 +22103,14 @@
         </button>
       `;
 
+      const pageSim = applyHrisTablePagination('simulasiGaji', filtered, { tbodyId: 'tableSimulasiPenyesuaianBody', filterKey: `${mode}|${effectiveUnitFilter}|${zonaFilter}|${simMonthKey || ''}|${filtered.length}`, rerender: renderSimulasiPenyesuaianGaji });
       if (!filtered.length) {
         tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data yang cocok dengan filter kolom saat ini.</td></tr>';
         if (tfoot) tfoot.innerHTML = '';
         return;
       }
 
-      tbody.innerHTML = filtered.map(r => {
+      tbody.innerHTML = pageSim.map(r => {
         const badgeZona = r.zona === 'NAIK'
           ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Naik</span>'
           : (r.zona === 'PROTEKSI'
@@ -24249,7 +24254,9 @@
       if (!tbody) return;
       ensureAuthDataInitialized(false);
       const roles = appData.rolePermissions || [];
-      tbody.innerHTML = (appData.users || []).map(u => {
+      const usersList = appData.users || [];
+      const pageUsers = applyHrisTablePagination('usersHris', usersList, { tbodyId: 'tableUsersBody', filterKey: String(usersList.length), rerender: renderTableUsers });
+      tbody.innerHTML = pageUsers.map(u => {
         const rObj = roles.find(r => r.id === u.Role_ID);
         const rLabel = rObj ? rObj.nama : u.Role_ID;
         const isActive = (u.Status_Aktif || 'Aktif') === 'Aktif';
