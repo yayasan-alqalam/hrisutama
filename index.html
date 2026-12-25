@@ -8216,6 +8216,84 @@
       });
     }
 
+    /* ================= SHARED PAGINATION HELPER (15/20/25/50/100/Semua) ================= */
+    const __hrisPgState = {};
+    const __hrisPgHandlers = {};
+    function applyHrisTablePagination(key, rows, opts) {
+      const stKey = 'ALQALAM_PG_HRIS_' + key;
+      if (!__hrisPgState[key]) {
+        let defSize = 25;
+        try { const sv = localStorage.getItem(stKey); if (sv) defSize = sv === 'ALL' ? 999999 : (Number(sv) || 25); } catch (e) {}
+        __hrisPgState[key] = { page: 1, size: defSize, lastFilterKey: null };
+      }
+      const st = __hrisPgState[key];
+      const fKey = opts && opts.filterKey !== undefined ? String(opts.filterKey) : '';
+      if (st.lastFilterKey !== null && st.lastFilterKey !== fKey) st.page = 1;
+      st.lastFilterKey = fKey;
+      __hrisPgHandlers[key] = opts.rerender;
+      const total = rows.length;
+      const effSize = st.size >= 999999 ? Math.max(1, total) : Math.max(1, st.size);
+      const totalPages = Math.max(1, Math.ceil(total / effSize));
+      if (st.page > totalPages) st.page = totalPages;
+      if (st.page < 1) st.page = 1;
+      const start = (st.page - 1) * effSize;
+      const end = Math.min(total, start + effSize);
+      const items = rows.slice(start, end);
+
+      let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
+      if (!bar && opts.tbodyId) {
+        const tb = document.getElementById(opts.tbodyId);
+        const wrap = tb ? (tb.closest('.overflow-x-auto') || tb.closest('table')) : null;
+        if (wrap) {
+          bar = document.createElement('div');
+          bar.id = 'pgBar_' + key;
+          bar.className = 'pt-2.5 mt-2 px-3 pb-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] bg-white';
+          if (wrap.classList.contains('bg-white')) tb.closest('table').insertAdjacentElement('afterend', bar);
+          else wrap.insertAdjacentElement('afterend', bar);
+        }
+      }
+      if (bar) {
+        const curOpt = st.size >= 999999 ? 'ALL' : String(st.size);
+        const winStart = Math.max(1, st.page - 2);
+        const winEnd = Math.min(totalPages, winStart + 4);
+        let pBtns = '';
+        for (let p = winStart; p <= winEnd; p++) {
+          pBtns += `<button type="button" onclick="__pgGoHris('${key}',${p})" class="px-2 py-1 rounded border text-[11px] ${p === st.page ? 'bg-emerald-700 text-white border-emerald-700 font-bold' : 'bg-white border-slate-200 hover:bg-slate-100'}">${p}</button>`;
+        }
+        bar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 text-slate-500">
+            <span>Halaman <strong class="text-slate-800">${st.page}</strong>/${totalPages} &bull; Baris <strong>${total ? start + 1 : 0}&ndash;${end}</strong> dari <strong>${total}</strong> data</span>
+            <label class="inline-flex items-center gap-1">
+              <span>| Tampil:</span>
+              <select onchange="__pgSizeHris('${key}',this.value)" class="border border-slate-200 rounded-md px-1.5 py-0.5 text-[11px] bg-slate-50 font-bold text-slate-700">
+                ${['15','20','25','50','100','ALL'].map(v => `<option value="${v}" ${curOpt === v ? 'selected' : ''}>${v === 'ALL' ? 'Semua' : v}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="__pgGoHris('${key}',1)" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&laquo;</button>
+            <button type="button" onclick="__pgGoHris('${key}',${st.page - 1})" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&lsaquo;</button>
+            ${pBtns}
+            <button type="button" onclick="__pgGoHris('${key}',${st.page + 1})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&rsaquo;</button>
+            <button type="button" onclick="__pgGoHris('${key}',${totalPages})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&raquo;</button>
+          </div>
+        `;
+      }
+      return items;
+    }
+    window.__pgSizeHris = function (key, val) {
+      if (!__hrisPgState[key]) __hrisPgState[key] = { page: 1, size: 25, lastFilterKey: null };
+      __hrisPgState[key].size = val === 'ALL' ? 999999 : (Number(val) || 25);
+      __hrisPgState[key].page = 1;
+      try { localStorage.setItem('ALQALAM_PG_HRIS_' + key, val); } catch (e) {}
+      if (typeof __hrisPgHandlers[key] === 'function') __hrisPgHandlers[key]();
+    };
+    window.__pgGoHris = function (key, page) {
+      if (!__hrisPgState[key]) return;
+      __hrisPgState[key].page = Math.max(1, Number(page) || 1);
+      if (typeof __hrisPgHandlers[key] === 'function') __hrisPgHandlers[key]();
+    };
+
     function renderTablePegawai() {
       const q = (document.getElementById('searchPegawai').value || '').toLowerCase();
       const unit = document.getElementById('filterUnitPegawai').value;
@@ -8252,6 +8330,7 @@
       });
 
       const tbody = document.getElementById('tablePegawaiBody');
+      const pageFiltered = applyHrisTablePagination('pegawai', filtered, { tbodyId: 'tablePegawaiBody', filterKey: `${q}|${unit}|${kategori}|${levelFilter}|${status}|${payrollFilter}|${filtered.length}`, rerender: renderTablePegawai });
       if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data SDM yang cocok.</td></tr>`;
         return;
@@ -8260,7 +8339,7 @@
       const locList = typeof getLokasiAbsenList === 'function' ? getLokasiAbsenList() : [];
       const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-      tbody.innerHTML = filtered.map(rawP => {
+      tbody.innerHTML = pageFiltered.map(rawP => {
         const p = normalizePegawaiByRegulation(rawP);
         const stPeg = p.Status_Kepegawaian || '-';
         const badgeColor = stPeg.includes('Tetap') && !stPeg.includes('Tidak')
@@ -11324,12 +11403,13 @@
         return true;
       });
       document.getElementById('badgeTotalTokens').innerText = (appData.tokenPelamar || []).filter(t => (t.Status || 'Aktif') === 'Aktif').length;
+      const pageTokens = applyHrisTablePagination('tokensPelamar', tokens, { tbodyId: 'tableTokensPelamarBody', filterKey: `${stFilter}|${kw}|${tokens.length}`, rerender: renderPelamarTokensTable });
 
       if (!tokens.length) {
         tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada kode undangan pelamar. Buat melalui tab "Buat Kode & Bagikan Link".</td></tr>';
         return;
       }
-      tbody.innerHTML = tokens.map(t => {
+      tbody.innerHTML = pageTokens.map(t => {
         const st = t.Status || 'Aktif';
         const stBadge = st === 'Aktif'
           ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Aktif</span>'
@@ -11808,7 +11888,8 @@
     function renderTableKontrak() {
       const tbody = document.getElementById('tableKontrakBody');
       const kontrakList = typeof getScopedRecords === 'function' ? getScopedRecords(appData.kontrak) : (appData.kontrak || []);
-      tbody.innerHTML = kontrakList.length ? kontrakList.map(k => {
+      const pageKontrak = applyHrisTablePagination('kontrak', kontrakList, { tbodyId: 'tableKontrakBody', filterKey: String(kontrakList.length), rerender: renderTableKontrak });
+      tbody.innerHTML = pageKontrak.length ? pageKontrak.map(k => {
         return `
           <tr class="hover:bg-slate-50 transition">
             <td class="py-3 px-4 font-bold text-slate-800">${k.Nama_Pegawai}</td>
@@ -12245,11 +12326,12 @@
       const tbody = document.getElementById('tableSKBody');
       if (!tbody) return;
       const list = typeof getScopedRecords === 'function' ? getScopedRecords(appData.penugasan) : (appData.penugasan || []);
+      const pageList = applyHrisTablePagination('sk', list, { tbodyId: 'tableSKBody', filterKey: String(list.length), rerender: renderTableSK });
       if (!list.length) {
         tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada SK Penugasan. Klik "Buat SK dari Template" untuk menerbitkan SK.</td></tr>`;
         return;
       }
-      tbody.innerHTML = list.map(sk => {
+      tbody.innerHTML = pageList.map(sk => {
         const isApproved = sk.Status_SK === 'Approved';
         const statusBadge = isApproved
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800"><i data-lucide="lock" class="w-3 h-3"></i> Approved (Terkunci)</span>`
@@ -13713,7 +13795,8 @@
           rekapBadge.innerText = `${rekapRows.length} pegawai${sumPot > 0 ? ' • Total -' + formatNominal(sumPot) : ''}`;
         }
 
-        rekapTbody.innerHTML = rekapRows.length ? rekapRows.map(({ peg, info }) => `
+        const pageRekapRows = applyHrisTablePagination('rekapAbsen', rekapRows, { tbodyId: 'tableRekapPotonganAbsenBody', filterKey: `${monthKey}|${unitFilter}|${q}|${rekapRows.length}`, rerender: renderTablePresensi });
+        rekapTbody.innerHTML = pageRekapRows.length ? pageRekapRows.map(({ peg, info }) => `
           <tr onclick="focusPresensiPegawaiName('${String(peg.Nama_Lengkap || '').replace(/'/g, "\\'")}')" class="hover:bg-rose-50/40 cursor-pointer transition">
             <td class="py-2 px-4">
               <div class="font-bold text-slate-800">${peg.Nama_Lengkap}</div>
@@ -13731,7 +13814,8 @@
 
       const tbody = document.getElementById('tablePresensiBody');
       if (!tbody) return;
-      tbody.innerHTML = list.length ? list.map(({ rec: p, idx, cls }) => {
+      const pagePresensi = applyHrisTablePagination('presensi', list, { tbodyId: 'tablePresensiBody', filterKey: `${monthKey}|${unitFilter}|${statusFilter}|${q}|${list.length}`, rerender: renderTablePresensi });
+      tbody.innerHTML = pagePresensi.length ? pagePresensi.map(({ rec: p, idx, cls }) => {
         const sumber = p.Sumber_Absen || 'Manual';
         const sumberBadge = sumber.includes('Gabungan')
           ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
@@ -15698,8 +15782,9 @@
         if (q && !`${c.Nama_Pegawai} ${c.Unit_Kerja} ${c.Jenis_Cuti} ${c.Alasan}`.toLowerCase().includes(q)) return false;
         return true;
       });
+      const pageCuti = applyHrisTablePagination('cuti', cutiList, { tbodyId: 'tableCutiBody', filterKey: `${fSt}|${q}|${cutiList.length}`, rerender: renderTableCuti });
 
-      tbody.innerHTML = cutiList.length ? cutiList.map(c => {
+      tbody.innerHTML = pageCuti.length ? pageCuti.map(c => {
         const isOk = c.Status_Approval === 'Disetujui';
         const isRej = /ditolak/i.test(c.Status_Approval || '');
         const badgeCls = isOk ? 'bg-emerald-100 text-emerald-800' : (isRej ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
@@ -17559,7 +17644,8 @@
         return true;
       });
 
-      tbody.innerHTML = filtered.length ? filtered.map(({ k, realIdx }) => {
+      const pageKinerja = applyHrisTablePagination('kinerja', filtered, { tbodyId: 'tableKinerjaBody', filterKey: `${fPeriode}|${fUnit}|${fSearch}|${filtered.length}`, rerender: renderTableKinerja });
+      tbody.innerHTML = pageKinerja.length ? pageKinerja.map(({ k, realIdx }) => {
         const tier = getPredikatKinerjaAndTier(k.Nilai_Akhir);
         const recKey = k.ID_Kinerja || `IDX-${realIdx}`;
         const pegRef = (k.ID_Pegawai && (appData.pegawai || []).find(p => p.ID_Pegawai === k.ID_Pegawai))
@@ -18422,7 +18508,8 @@
         return true;
       });
 
-      tbody.innerHTML = filtered.length ? filtered.map(({ peg, meta }) => {
+      const pageCert = applyHrisTablePagination('sertifikasi', filtered, { tbodyId: 'tableSertifikasiGtkBody', filterKey: `${unitFilter}|${statusFilter}|${q}|${filtered.length}`, rerender: renderSertifikasiGtkView });
+      tbody.innerHTML = pageCert.length ? pageCert.map(({ peg, meta }) => {
         let stBadge = '<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">Belum Sertifikasi</span>';
         if (meta.category === 'SUDAH') {
           stBadge = '<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">&check; Sudah Sertifikasi</span>';
@@ -18715,7 +18802,9 @@
       const tbody = document.getElementById('tablePelatihanBody');
       if (!tbody) return;
       const list = typeof getScopedRecords === 'function' ? getScopedRecords(appData.pelatihan) : (appData.pelatihan || []);
-      tbody.innerHTML = list.length ? list.map((p, idx) => `
+      const mappedPel = list.map(p => ({ p, realIdx: (appData.pelatihan || []).indexOf(p) }));
+      const pagePel = applyHrisTablePagination('pelatihan', mappedPel, { tbodyId: 'tablePelatihanBody', filterKey: String(mappedPel.length), rerender: renderTablePelatihan });
+      tbody.innerHTML = pagePel.length ? pagePel.map(({ p, realIdx: idx }) => `
         <tr class="hover:bg-slate-50 transition">
           <td class="py-3 px-4 font-bold text-slate-800">${p.Nama_Pegawai}</td>
           <td class="py-3 px-4 font-semibold text-brand-800">${p.Nama_Kegiatan}</td>
@@ -18819,7 +18908,8 @@
     function renderTableDokumen() {
       const tbody = document.getElementById('tableDokumenBody');
       const list = typeof getScopedRecords === 'function' ? getScopedRecords(appData.dokumen) : (appData.dokumen || []);
-      tbody.innerHTML = list.length ? list.map(d => {
+      const pageDok = applyHrisTablePagination('dokumen', list, { tbodyId: 'tableDokumenBody', filterKey: String(list.length), rerender: renderTableDokumen });
+      tbody.innerHTML = pageDok.length ? pageDok.map(d => {
         let statusBadge = 'bg-emerald-100 text-emerald-800';
         if (d.Status_Dokumen.includes('Update')) statusBadge = 'bg-amber-100 text-amber-800';
         if (d.Status_Dokumen.includes('Kadaluarsa')) statusBadge = 'bg-rose-100 text-rose-800';
@@ -22458,11 +22548,13 @@
       const tbody = document.getElementById('tablePenggajianBody');
       if (!tbody) return;
       const list = typeof getScopedRecords === 'function' ? getScopedRecords(appData.penggajian) : (appData.penggajian || []);
+      const mappedSlip = list.map(s => ({ s, idx: (appData.penggajian || []).indexOf(s) }));
+      const pageSlip = applyHrisTablePagination('penggajian', mappedSlip, { tbodyId: 'tablePenggajianBody', filterKey: String(mappedSlip.length), rerender: renderTablePenggajian });
       if (!list.length) {
         tbody.innerHTML = '<tr><td colspan="9" class="py-8 text-center text-slate-400">Belum ada data slip gaji. Klik "Hitung &amp; Buat Slip Gaji" untuk membuat slip otomatis.</td></tr>';
         return;
       }
-      tbody.innerHTML = list.map((s, idx) => {
+      tbody.innerHTML = pageSlip.map(({ s, idx }) => {
         const peg = (appData.pegawai || []).find(p => p.ID_Pegawai === s.ID_Pegawai) || {};
         const keySlip = s.ID_Slip || s.ID_Pegawai;
         const unitLabel = s.Unit_Kerja || peg.Unit_Kerja || '-';
@@ -22975,12 +23067,13 @@
         return true;
       });
 
+      const pagePinjaman = applyHrisTablePagination('pinjaman', filtered, { tbodyId: 'tablePinjamanBody', filterKey: `${activePinjamanStageFilter}|${q}|${filtered.length}`, rerender: renderTablePinjaman });
       if (!filtered.length) {
         tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada data pengajuan pinjaman karyawan pada filter ini.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = filtered.map(p => {
+      tbody.innerHTML = pagePinjaman.map(p => {
         const jml = Number(p.Jumlah_Pinjaman) || 0;
         const cic = Number(p.Cicilan_Per_Bulan) || 0;
         const bayar = Number(p.Total_Terbayar) || 0;
