@@ -23738,6 +23738,35 @@
           })
         },
         {
+          id: 'ROLE-DIREKTUR',
+          nama: 'Direktur Eksekutif / Ketua Harian',
+          perms: buildPermSet({
+            dashboard: true, struktur: { r: true }, pegawai: { r: true },
+            rekrutmen: { r: true, u: true }, kontrak: { r: true }, penugasan: { r: true, u: true },
+            presensi: { r: true }, presensi_log: { r: true },
+            cuti: { r: true, u: true }, beban: { r: true }, kinerja: { r: true, u: true },
+            pelatihan: { r: true }, dokumen: { r: true },
+            penggajian: { r: true }, penggajian_proyeksi: { r: true }, penggajian_simulasi: { r: true },
+            pinjaman: { r: true, u: true }
+          })
+        },
+        {
+          id: 'ROLE-KETUA1',
+          nama: 'Ketua I Pengurus Yayasan',
+          perms: buildPermSet({
+            dashboard: { r: true }, struktur: { r: true }, pegawai: { r: true },
+            penggajian_proyeksi: { r: true }, pinjaman: { r: true, u: true }
+          })
+        },
+        {
+          id: 'ROLE-KETUA',
+          nama: 'Ketua Umum Pengurus Yayasan',
+          perms: buildPermSet({
+            dashboard: { r: true }, struktur: { r: true }, pegawai: { r: true },
+            penugasan: { r: true, u: true }, penggajian_proyeksi: { r: true }, pinjaman: { r: true, u: true }
+          })
+        },
+        {
           id: 'ROLE-PEGAWAI',
           nama: 'Pegawai / Guru',
           perms: buildPermSet({
@@ -23774,6 +23803,12 @@
         changed = true;
       } else {
         const defRoles = getDefaultRolePermissions();
+        defRoles.forEach(def => {
+          if (!appData.rolePermissions.some(r => r.id === def.id)) {
+            appData.rolePermissions.push(def);
+            changed = true;
+          }
+        });
         appData.rolePermissions.forEach(r => {
           const def = defRoles.find(d => d.id === r.id);
           if (def && r.perms && !r.perms.pinjaman && def.perms.pinjaman) {
