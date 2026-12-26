@@ -6612,7 +6612,7 @@
       if (isGoogleScript) {
         let hydratedFromIdb = false;
         idbGetCacheHris_('ALQALAM_HRIS_SNAP_V1').then(snap => {
-          if (snap && snap.data && (Date.now() - (snap.savedAt || 0) < 900000) && !window.__hrisServerLoaded) {
+          if (snap && snap.data && !window.__hrisServerLoaded) {
             appData = snap.data;
             hydratedFromIdb = true;
             ensureAppDataRegulationUpgrade(false);
@@ -24087,30 +24087,42 @@
           submitBtn.innerText = 'Memverifikasi & Memuat...';
         }
         google.script.run
-          .withSuccessHandler(res => {
+          .withSuccessHandler(async res => {
             if (res && res.success && res.user) {
-              const mergeAndEnter = () => {
-                const idx = (appData.users || []).findIndex(u => u.ID_User === res.user.ID_User);
-                if (idx >= 0) appData.users[idx] = { ...appData.users[idx], ...res.user };
-                else appData.users.push(res.user);
-                finishLogin(res.user);
-              };
               if (!window.__hrisServerLoaded) {
+                try {
+                  const snap = await idbGetCacheHris_('ALQALAM_HRIS_SNAP_V1');
+                  if (snap && snap.data && Array.isArray(snap.data.pegawai)) {
+                    appData = snap.data;
+                    ensureAppDataRegulationUpgrade(false);
+                    ensureAuthDataInitialized(false);
+                  }
+                } catch (eCache) {}
+              }
+              const idx = (appData.users || []).findIndex(u => u.ID_User === res.user.ID_User);
+              if (idx >= 0) appData.users[idx] = { ...appData.users[idx], ...res.user };
+              else appData.users.push(res.user);
+              finishLogin(res.user);
+              if (!window.__hrisServerLoaded && !window.__hrisMasterLoadingInFlight) {
+                window.__hrisMasterLoadingInFlight = true;
                 google.script.run
                   .withSuccessHandler(mRes => {
                     window.__hrisServerLoaded = true;
+                    window.__hrisMasterLoadingInFlight = false;
                     if (mRes && mRes.success && mRes.data) {
                       appData = mRes.data;
                       idbPutCacheHris_('ALQALAM_HRIS_SNAP_V1', { savedAt: Date.now(), data: mRes.data });
                       ensureAppDataRegulationUpgrade(false);
                       ensureAuthDataInitialized(false);
+                      if (currentAuthUser) {
+                        const freshU = (appData.users || []).find(u => u.ID_User === currentAuthUser.ID_User);
+                        if (freshU) applyAuthSessionUI(freshU);
+                        else if (typeof renderAllViews === 'function') renderAllViews();
+                      }
                     }
-                    mergeAndEnter();
                   })
-                  .withFailureHandler(() => mergeAndEnter())
+                  .withFailureHandler(() => { window.__hrisMasterLoadingInFlight = false; })
                   .getAllAppMasterData();
-              } else {
-                mergeAndEnter();
               }
             } else if (res && res.blockedPersonalOnly) {
               finishLogin(null, res.error);
